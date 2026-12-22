@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>L'Essonne des cèpes</title>
+<meta name="claude:search" content="Carte illustrée de l'Essonne, dans le style d'un poster, avec les coins à cèpes en rouge. Un cèpe dessiné apparaît sur les zones où la chance du jour est assez élevée, plus gros quand elle monte. On touche une zone pour voir la courbe de chance sur 13 jours, puis la pluie, la température et le soleil. Favoris et carnet de sorties.">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cèpes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M23 33C23 44 15 49 17 56c3 7 27 7 30 0 2-7-6-12-6-23z' fill='%23efe0c2'/%3E%3Cpath d='M4 32C2 13 18 4 32 4s30 9 28 28c-10 5-46 5-56 0z' fill='%238a4b22'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Old+Standard+TT:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light;--ink:#262626;--mute:#665f55;--line:#d8d2c6;--rouge:#940f17;--ease:cubic-bezier(.2,.8,.2,1);
+ --fell:"IM Fell English",Georgia,serif;--std:"Old Standard TT",Georgia,serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#fff;color:var(--ink);font:17px/1.4 var(--fell)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--rouge);outline-offset:2px}
+h1,h2,h3{font-family:var(--std);font-weight:700;margin:0;line-height:1.1;text-wrap:balance}
+#app{height:100vh;height:100dvh;display:flex;flex-direction:column}
+main{flex:1;min-height:0;position:relative}
+
+/* titre */
+header{text-align:center;padding:calc(12px + env(safe-area-inset-top)) 16px 4px}
+header h1{font-size:clamp(29px,5.2vw,44px)}
+#jour{font-style:italic;color:var(--mute);font-size:16px;margin-top:3px}
+.tag{display:inline-block;font-style:italic;color:var(--rouge);border:1px solid currentColor;border-radius:20px;padding:0 9px;margin-left:6px;font-size:14px;line-height:1.45}
+
+/* carte */
+#map{position:absolute;inset:0;background:#fff;font-family:var(--fell)}
+.ville{white-space:nowrap;pointer-events:none;font:15px/1 var(--fell);color:#1a1a1a;
+ text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 4px #fff,0 0 4px #fff}
+.ville span{position:absolute;transform:translate(-50%,-50%)}
+.ville.p{font-size:13px;font-style:italic;color:#2a2a2a}
+.cepe{cursor:pointer}
+.cepe svg,.note svg{width:100%;height:100%;display:block;transform-origin:50% 92%;transition:transform .14s var(--ease)}
+.cepe::after{content:"";position:absolute;inset:-6px}
+.cepe:hover svg,.cepe.sel svg{transform:scale(1.14)}
+.cepe.pousse svg{animation:pousse .5s var(--ease) both;animation-delay:var(--d)}
+@keyframes pousse{from{transform:scale(0)}70%{transform:scale(1.1)}to{transform:none}}
+.cepe b{position:absolute;right:-5px;top:-5px;width:16px;height:16px;color:var(--rouge)}
+.etoile{color:var(--rouge)}
+.etoile svg{width:18px;height:18px;display:block;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
+#legende{position:absolute;left:16px;top:6px;z-index:500;pointer-events:none;font-size:15px;line-height:1.2;transition:opacity .2s;display:flex;gap:6px 26px;align-items:flex-start;flex-wrap:wrap}
+#legende.off{opacity:0}
+#legende p{margin:0 0 5px;display:flex;align-items:center;gap:8px}
+#legende i{width:30px;height:15px;border:.5px solid #999;flex:none}
+#legende .pm{display:flex;justify-content:space-between;width:30px;font:700 13px/.7 var(--std);margin-top:-2px;padding:0 3px}
+#legende .tailles{display:flex;align-items:flex-end;gap:9px}
+#legende .tailles span{text-align:center;font-size:13px;line-height:1.1}
+#legende .tailles svg{display:block;margin:0 auto 2px}
+#echelle{position:absolute;left:10px;bottom:10px;background:#ffffffd0;padding:5px 6px;border-radius:5px;z-index:500;pointer-events:none;font:13px/1 var(--std)}
+#echelle div{height:6px;border:1px solid #222;background:linear-gradient(90deg,#222 50%,#fff 50%);margin-top:4px}
+#nord{position:absolute;right:14px;bottom:12px;width:44px;z-index:500;pointer-events:none}
+#avis{position:absolute;left:50%;transform:translateX(-50%);bottom:52px;z-index:600;background:#fffffff2;border:1px solid var(--line);border-radius:10px;padding:9px 16px;text-align:center;width:max-content;max-width:calc(100% - 32px);line-height:1.25}
+#avis small{display:block;font-size:15px;font-style:italic;color:var(--mute)}
+
+/* fiche */
+#fiche{position:absolute;z-index:1000;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -8px 30px #0002;padding:14px 16px 16px;transform:translateY(105%);visibility:hidden;transition:transform .26s var(--ease),visibility 0s .26s}
+#fiche.on{transform:none;visibility:visible;transition:transform .26s var(--ease)}
+.tete{display:flex;align-items:flex-start;gap:4px}
+.tete>div{flex:1;min-width:0}
+.tete h2{font-size:23px;overflow-wrap:anywhere}
+.lecture{margin:3px 0 0;font-size:17px}
+.lecture b{font:700 19px/1 var(--std)}
+.pastille{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #0005;margin-right:6px;vertical-align:-1px}
+.rond{flex:none;width:44px;height:44px;border:0;background:none;border-radius:50%;display:grid;place-items:center;color:#333;transition:transform .1s,background .12s}
+.rond:hover{background:#f1eee7}.rond:active{transform:scale(.9)}
+.rond svg{width:25px;height:25px}
+.fav svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+.fav[aria-pressed=true]{color:var(--rouge)}.fav[aria-pressed=true] svg{fill:currentColor}
+.fav.bat svg{animation:bat .35s ease-out}
+@keyframes bat{40%{transform:scale(1.3)}}
+.graphe svg{display:block;width:100%;height:auto;touch-action:pan-y;font-family:var(--fell)}
+.neuf .graphe svg{animation:devoile .5s .1s var(--ease) both}
+@keyframes devoile{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+.btn{min-height:46px;border:1px solid #bdb5a6;background:#fff;border-radius:10px;padding:8px 18px;transition:transform .1s,background .12s}
+.btn:hover{background:#f6f3ec}.btn:active{transform:scale(.97)}
+.btn.plein{background:var(--rouge);border-color:var(--rouge);color:#fff}.btn.plein:hover{background:#7c0c13}
+#fiche .btn{width:100%;margin-top:8px}
+@media(min-width:760px){
+ #fiche{left:auto;right:20px;bottom:20px;width:420px;border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 36px #0003;transform:translateY(16px);opacity:0;transition:transform .2s var(--ease),opacity .2s,visibility 0s .2s}
+ #fiche.on{opacity:1;transition:transform .2s var(--ease),opacity .2s}
+ #legende{left:28px;top:12px;flex-direction:column;font-size:17px}#echelle{left:22px;bottom:18px}#nord{right:28px;bottom:22px;width:64px}
+}
+@media(max-height:560px) and (min-width:760px){#legende{font-size:14px}}
+
+/* pages */
+.page{position:absolute;inset:0;background:#fff;overflow:auto;z-index:1100;padding:8px 16px 32px}
+.page>div{max-width:940px;margin:0 auto}
+.page h2.t{font-size:26px;margin:10px 0 4px}
+.grille{display:grid;grid-template-columns:minmax(0,1fr);gap:18px 34px;margin-top:14px}
+.grille h3{font-size:19px;margin-bottom:4px}
+.grille h3 small{font:italic 15px/1.2 var(--fell);color:var(--mute);margin-left:4px}
+.doux{color:var(--mute);font-style:italic;margin:2px 0}
+@media(min-width:760px){.grille{grid-template-columns:repeat(2,minmax(0,1fr))}.grille .large{grid-column:1/-1}}
+details{margin-top:20px;border-top:1px solid var(--line);padding-top:12px;max-width:68ch}
+summary{cursor:pointer;font:700 18px var(--std);min-height:32px}
+details p{margin:8px 0}
+a{color:var(--rouge)}
+.favori{border-top:1px solid var(--line);padding:12px 0 6px}
+.favori .graphe{cursor:pointer}
+.nom{border:0;border-bottom:1px dashed #bdb5a6;background:none;width:100%;font:700 22px/1.2 var(--std);padding:2px 0;border-radius:0}
+.vide{text-align:center;padding:48px 12px;color:var(--mute)}
+.vide svg{width:76px;height:76px}
+form{display:grid;gap:10px;border:1px solid var(--line);border-radius:10px;padding:14px;margin:14px 0}
+form label{display:grid;gap:3px;color:var(--mute)}
+form input,form select,form textarea{font-size:17px;padding:9px;border:1px solid #bdb5a6;border-radius:8px;background:#fff;color:var(--ink);width:100%;min-width:0}
+.rang{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.sortie{display:flex;gap:12px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
+.sortie>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.sortie>svg{width:32px;height:32px;flex:none}.rien{opacity:.3;filter:grayscale(1)}
+
+nav{display:flex;border-top:1px solid var(--line);background:#fff;padding-bottom:env(safe-area-inset-bottom);position:relative;z-index:1200}
+nav a{flex:1;min-height:54px;display:grid;place-items:center;text-decoration:none;color:var(--mute);font-size:18px;transition:color .12s}
+nav a[aria-current]{color:var(--rouge);box-shadow:inset 0 2px 0 var(--rouge)}
+#voile{position:absolute;inset:0;background:#fffffff0;z-index:1150;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;padding:24px;font-size:19px}
+#voile svg{width:70px;height:70px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<!-- dessin du cèpe, réutilisé partout -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <radialGradient id="gC" cx=".36" cy=".24" r=".85"><stop offset="0" stop-color="#bd7a42"/><stop offset=".5" stop-color="#8d4c22"/><stop offset="1" stop-color="#562a11"/></radialGradient>
+  <linearGradient id="gP" x1="0" x2="1"><stop offset="0" stop-color="#fbf2dc"/><stop offset=".55" stop-color="#eedcb8"/><stop offset="1" stop-color="#c7a678"/></linearGradient>
+ </defs>
+ <symbol id="cepe" viewBox="0 0 64 64">
+  <g fill="#fff" stroke="#fff" stroke-width="6" stroke-linejoin="round"><path d="M22 32C23 43 14 47 16 55c2 8 30 8 32 0 2-8-7-12-6-23z"/><path d="M5 32C2 14 17 5 32 5s30 9 27 27c-1 5-8 5-27 5S6 37 5 32z"/></g>
+  <path d="M22 32C23 43 14 47 16 55c2 8 30 8 32 0 2-8-7-12-6-23z" fill="url(#gP)" stroke="#3b2313" stroke-width="1.7"/>
+  <path d="M27 42c-1 5-4 8-4 13M32 42v15M37 42c1 5 4 8 4 13M24 48c5 2 11 2 16 0" fill="none" stroke="#a98558" stroke-width=".9" stroke-linecap="round"/>
+  <path d="M7 34c8 7 42 7 50 0-8-3-42-3-50 0z" fill="#dfc583" stroke="#3b2313" stroke-width="1.5"/>
+  <path d="M5 32C2 14 17 5 32 5s30 9 27 27c-1 4-8 2-27 2S6 36 5 32z" fill="url(#gC)" stroke="#3b2313" stroke-width="1.7"/>
+  <path d="M13 22c2-7 9-11 16-12" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2.6" stroke-linecap="round"/>
+ </symbol>
+ <symbol id="star" viewBox="0 0 24 24"><path d="M12 2.6l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6-5.9-3.2-5.9 3.2 1.2-6.6L2.500 9.600l6.600-.9z"/></symbol>
+</svg>
+
+<div id="app">
+<header><h1>L'Essonne des cèpes</h1><div id="jour">&nbsp;</div></header>
+<main>
+ <div id="map"></div>
+ <div id="legende">
+  <div>
+   <p><i style="background:#bdd6ad"></i>Bois</p>
+   <p><i style="background:#8cb8db"></i>Lacs et Rivières</p>
+   <p style="margin-bottom:1px"><i style="background:linear-gradient(90deg,#f2ad99 20%,#e68070 20% 40%,#d1524d 40% 60%,#b82b30 60% 80%,#940f17 80%)"></i>Coins à Cèpes</p>
+   <div class="pm"><span>−</span><span>+</span></div>
+  </div>
+  <div class="tailles" id="tailles"></div>
+ </div>
+ <div id="echelle"><span></span><div></div></div>
+ <svg id="nord" viewBox="0 0 60 78" aria-label="Nord"><text x="30" y="16" text-anchor="middle" font-family="Old Standard TT,serif" font-weight="700" font-size="19">N</text><circle cx="30" cy="50" r="19" fill="none" stroke="#555"/><path d="M30 22l5 28H25z" fill="#8b1a1a" stroke="#333" stroke-width=".6"/><path d="M30 70l4-20h-8zM10 50l20-4v8zM50 50l-20-4v8z" fill="#777" stroke="#333" stroke-width=".6"/></svg>
+ <div id="avis" hidden></div>
+ <section id="fiche" aria-label="Chance de cèpes de la zone"></section>
+ <section class="page" id="detail" hidden><div></div></section>
+ <section class="page" id="favoris" hidden><div></div></section>
+ <section class="page" id="carnet" hidden><div></div></section>
+ <div id="voile"><svg><use href="#cepe"/></svg><div id="vt">Lecture de la météo…</div><div class="rang" id="vb" hidden><button class="btn plein" id="retry">Réessayer</button><button class="btn" id="demo">Démo, météo fictive</button></div></div>
+</main>
+<nav><a href="#carte" aria-current="page">Carte</a><a href="#favoris">Favoris</a><a href="#carnet">Carnet</a></nav>
+</div>
+
+<script>let bloque=false;addEventListener('securitypolicyviolation',e=>{if(/open-meteo/.test(e.blockedURI))bloque=true});</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="donnees.js"></script>
+<script>
+/* ====== MODÈLE FIGÉ ======
+   Sources : Predicting porcini (bioRxiv 10.64898/2025.12.12.693895) ; Olano 2020 ; Salerni 2023 ; Andrew 2018 */
+const MODEL=Object.freeze({Topt:13,sig:3.5,Psat:3.5,frostT:-2,tiers:[10,25,40,55],saison:[6,7,8,9,10,11]});
+const SEUIL=25;               // chance (%) à partir de laquelle un cèpe apparaît
+const AVANT=3,APRES=10;       // 3 jours passés + 10 jours à partir d'aujourd'hui
+const PAST=92,FUT=16;
+const TIERS=[['Très faible','#e9dfcb'],['Faible','#f2ad99'],['Moyenne','#e07564'],['Bonne','#b82b30'],['Très bonne','#6f0a12']];
+const GRILLE=[];for(let a=0;a<6;a++)for(let o=0;o<8;o++)GRILLE.push([+(48.3+a*.1).toFixed(1),+(1.9+o*.1).toFixed(1)]);
+
+const $=id=>document.getElementById(id);
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const sum=(a,i,j)=>{let s=0;for(let k=Math.max(0,i);k<j;k++)s+=a[k]||0;return s};
+const mean=(a,i,j)=>{let s=0,n=0;for(let k=Math.max(0,i);k<j;k++)if(a[k]!=null){s+=a[k];n++}return n?s/n:NaN};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const lire=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const ecrire=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const cepe=(t,c='')=>`<svg class="${c}" ${t?`style="width:${t}px;height:${t}px"`:''} aria-hidden="true"><use href="#cepe"/></svg>`;
+
+function meteoIdx(w,i){
+  const T=mean(w.tm,i-20,i),P=mean(w.pr,i-26,i);
+  const fT=Math.exp(-.5*((T-MODEL.Topt)/MODEL.sig)**2),fP=clamp(P/MODEL.Psat,0,1);
+  const gel=Math.min(...w.tmin.slice(Math.max(0,i-3),i).filter(v=>v!=null))<=MODEL.frostT?.3:1;
+  const sec=clamp(1-Math.max(0,sum(w.et0,i-14,i)-sum(w.pr,i-14,i)-20)/80,.5,1);
+  return 100*fT*fP*gel*sec;
+}
+const tier=c=>TIERS[MODEL.tiers.filter(t=>c>=t).length];
+const taille=c=>Math.round((innerWidth<760?.84:1)*(18+clamp((c-SEUIL)/55,0,1)*36));
+
+let DATES=[],AUJ=0,PTS=[],W=[],DEMO=false,choisi=null,pret=false;
+const jour=(i,o)=>new Date(DATES[i]+'T12:00:00').toLocaleDateString('fr-FR',o);
+const horsSaison=i=>!MODEL.saison.includes(+DATES[i].slice(5,7));
+const chance=(z,i)=>z.s*W[z.k][i]/100;
+ZONES.forEach(z=>{z.id=z.x+'_'+z.y;z.nom=z.c||'Essonne';
+  let b=1e9;GRILLE.forEach((p,k)=>{const d=(p[0]-z.lat)**2+((p[1]-z.lon)*.66)**2;if(d<b){b=d;z.k=k}})});
+const parId=new Map(ZONES.map(z=>[z.id,z]));
+
+/* ---- Lambert 93, pour le carnet (positions GPS) ---- */
+const L93=(()=>{const n=.7256077650532670,C=11754255.4261,xs=700000,ys=12655612.0499,e=.0818191910428158,l0=3*Math.PI/180;return{
+  de(lat,lon){const p=lat*Math.PI/180,L=Math.atanh(Math.sin(p))-e*Math.atanh(e*Math.sin(p)),R=C*Math.exp(-n*L),g=n*(lon*Math.PI/180-l0);return[xs+R*Math.sin(g)-FOND.x0,ys-R*Math.cos(g)-FOND.y0]},
+  vers(x,y){const X=x+FOND.x0-xs,Y=ys-y-FOND.y0,R=Math.hypot(X,Y),L=-Math.log(R/C)/n;let p=Math.asin(Math.tanh(L));for(let i=0;i<8;i++)p=Math.asin(Math.tanh(L+e*Math.atanh(e*Math.sin(p))));return[p*180/Math.PI,(l0+Math.atan(X/Y)/n)*180/Math.PI]}}})();
+
+/* ---- carte : 1 unité = 100 m ---- */
+const LL=(x,y)=>L.latLng(y/100,x/100);
+const CADRE=L.latLngBounds(LL(0,0),LL(FOND.w,FOND.h));
+const map=L.map('map',{crs:L.CRS.Simple,zoomSnap:0,zoomDelta:.8,wheelPxPerZoomLevel:110,minZoom:-3,maxZoom:3.6,zoomControl:false,attributionControl:false,maxBoundsViscosity:.8});
+L.imageOverlay('fond.webp',CADRE,{alt:"Carte de l'Essonne : bois, rivières et coins à cèpes"}).addTo(map);
+for(const[n,z]of[['villes',610],['fav',620],['cepes',630],['notes',640]])map.createPane(n).style.zIndex=z;
+map.getPane('villes').style.pointerEvents='none';
+const gVilles=L.layerGroup().addTo(map),gCepes=L.layerGroup().addTo(map),gFav=L.layerGroup().addTo(map),gNotes=L.layerGroup().addTo(map);
+let z0=0,contour=null,vus=new Set(),marques=new Map();
+function cadrer(){
+  map.invalidateSize({animate:false});const s=map.getSize(),haut=s.x<760?clamp(s.y-s.x*FOND.h/FOND.w-20,0,112):8;
+  map.setMinZoom(-3);map.setMaxBounds(null);
+  map.fitBounds(CADRE,{paddingTopLeft:[4,haut],paddingBottomRight:[4,s.x<760?26:8],animate:false});
+  z0=map.getZoom();map.setMinZoom(z0);map.setMaxBounds(CADRE.pad(.25));habiller();
+}
+const choc=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
+function habiller(){
+  const Z=map.getZoom(),ech=2**Z/100,boites=[];
+  // villes : les plus grandes d'abord, sans chevauchement
+  gVilles.clearLayers();
+  [...VILLES].sort((a,b)=>a[3]-b[3]).forEach(([n,x,y,k])=>{
+    if(k===2&&FOND.w*ech<760)return;
+    const w=n.length*(k===1?7.3:6)/2+3,b=[x*ech-w,-y*ech-9,x*ech+w,-y*ech+9];
+    if(boites.some(o=>choc(o,b)))return;boites.push(b);
+    L.marker(LL(x,y),{pane:'villes',interactive:false,keyboard:false,icon:L.divIcon({className:'ville'+(k===2?' p':''),iconSize:[0,0],html:`<span>${n}</span>`})}).addTo(gVilles);
+  });
+  if(pret)semer(ech,boites);
+  $('legende').classList.toggle('off',Z>z0+.25);
+  const km=[10,5,2,1,.5].find(k=>k*1000*ech<150)||.5;
+  $('echelle').firstChild.textContent=String(km).replace('.',',')+' km';$('echelle').lastChild.style.width=km*1000*ech+'px';
+}
+// un cèpe par zone favorable ; s'ils se chevauchent, le meilleur passe et les autres sortent en zoomant
+let ordre=[];
+function semer(ech,pris){
+  const garde=new Map(),boites=pris.slice(),vue=map.getBounds().pad(.3);
+  for(const z of ordre){
+    const t=taille(z.ch),X=z.x*ech,Y=-z.y*ech,b=[X-t*.42,Y-t*.85,X+t*.42,Y+t*.08],m=ech>.03?4:13;
+    if(boites.some(o=>choc(o,b)))continue;boites.push([b[0]-m,b[1]-m,b[2]+m,b[3]+m]);
+    if(vue.contains(LL(z.x,z.y)))garde.set(z.id,z);
+  }
+  if(choisi&&choisi.ch>=SEUIL)garde.set(choisi.id,choisi);
+  marques.forEach((m,id)=>{if(!garde.has(id)){gCepes.removeLayer(m);marques.delete(id)}});
+  let n=0;garde.forEach((z,id)=>{if(marques.has(id))return;
+    const t=taille(z.ch),neuf=!vus.has(id);vus.add(id);
+    const m=L.marker(LL(z.x,z.y),{pane:'cepes',title:`${z.nom}, ${Math.round(z.ch)} %`,riseOnHover:true,zIndexOffset:Math.round(z.ch*10),
+      icon:L.divIcon({className:'cepe'+(neuf?' pousse':''),iconSize:[t,t],iconAnchor:[t/2,t*.92],html:cepe()})}).on('click',()=>ouvrir(z)).addTo(gCepes);
+    m.getElement().style.setProperty('--d',Math.min(n++*12,450)+'ms');marques.set(id,m)});
+  marques.forEach((m,id)=>m.getElement().classList.toggle('sel',!!choisi&&choisi.id===id));
+}
+map.on('zoomend moveend',habiller);
+const dansAnneau=(r,x,y)=>{let d=false;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2)if((r[i+1]>y)!==(r[j+1]>y)&&x<(r[j]-r[i])*(y-r[i+1])/(r[j+1]-r[i+1])+r[i])d=!d;return d};
+function zoneEn(x,y){
+  const ici=ZONES.find(z=>z.g.some(P=>dansAnneau(P[0],x,y)&&!P.slice(1).some(h=>dansAnneau(h,x,y))));
+  if(ici)return ici;
+  let b=16*100/2**map.getZoom(),r=null;   // tolérance du doigt : 16 px
+  for(const z of ZONES)for(const P of z.g)for(let i=0;i<P[0].length;i+=2){const d=Math.hypot(P[0][i]-x,P[0][i+1]-y);if(d<b){b=d;r=z}}
+  return r;
+}
+let choixCarnet=false;
+map.on('click',e=>{const x=e.latlng.lng*100,y=e.latlng.lat*100;
+  if(choixCarnet){choixCarnet=false;const[lat,lon]=L93.vers(x,y);brouillon={lat,lon};avis();location.hash='carnet';return}
+  if(!pret)return;const z=zoneEn(x,y);z?ouvrir(z):fermer()});
+
+/* ---- graphiques ---- */
+const LG=360;
+function cadreX(i0,n,G,D,H,tous){
+  const pas=(LG-G-D)/n,X=k=>G+(k+.5)*pas;let s='';
+  for(let k=0;k<n;k++){const i=i0+k,a=i===AUJ;
+    if(a)s+=`<line x1="${X(k)}" x2="${X(k)}" y1="6" y2="${H-30}" stroke="#262626" stroke-width=".8" stroke-dasharray="2 2"/>`;
+    if(tous)s+=`<text x="${X(k)}" y="${H-17}" font-size="11" text-anchor="middle" fill="${a?'#940f17':'#665f55'}">${a?'auj.':jour(i,{weekday:'short'})[0].toUpperCase()}</text><text x="${X(k)}" y="${H-4}" font-size="12.500" text-anchor="middle" fill="${a?'#940f17':'#262626'}">${+DATES[i].slice(8)}</text>`;
+    else if(a||((k-(AUJ-i0))%7===0&&Math.abs(i-AUJ)>4))s+=`<text x="${X(k)}" y="${H-12}" font-size="12" text-anchor="middle" fill="${a?'#940f17':'#665f55'}">${a?'auj.':jour(i,{day:'numeric',month:'short'})}</text>`}
+  return{s,X,pas};
+}
+const gradY=(G,D,Y,vals,f=v=>v)=>vals.map(v=>`<line x1="${G}" x2="${LG-D}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e6e2d9"/><text x="${G-5}" y="${Y(v)+4}" font-size="11.500" text-anchor="end" fill="#665f55">${f(v)}</text>`).join('');
+const trait=(p,i0,X,Y,v,col,ep)=>{let a='',b='';for(let k=0;k<p;k++){const i=i0+k;if(v[i]==null)continue;const q=X(k).toFixed(1)+','+Y(v[i]).toFixed(1)+' ';if(i<=AUJ)a+=q;if(i>=AUJ)b+=q}
+  return`<polyline fill="none" stroke="${col}" stroke-width="${ep}" stroke-linejoin="round" points="${a}"/><polyline fill="none" stroke="${col}" stroke-width="${ep}" stroke-dasharray="4 3" points="${b}"/>`};
+function gChance(z,i0,n,H,tous,sel){
+  const G=40,D=8,Y=v=>8+(H-40)*(1-v/100),{s,X,pas}=cadreX(i0,n,G,D,H,tous);
+  let t='',fond='',pts='';
+  for(let k=0;k<n;k++){const i=i0+k,c=chance(z,i),col=tier(c)[1];
+    if(k){const p=`${X(k-1)},${Y(chance(z,i-1))} ${X(k)},${Y(c)}`,d=i>AUJ?'stroke-dasharray="5 3.500"':'';fond+=`<polyline points="${p}" stroke="#4a3a30" stroke-width="5" ${d}/>`;t+=`<polyline points="${p}" stroke="${col}" stroke-width="3.400" ${d}/>`}
+    if(tous)pts+=`<circle cx="${X(k)}" cy="${Y(c)}" r="${i===sel?6.5:3.6}" fill="${col}" stroke="#3a2d25" stroke-width="${i===sel?1.8:1}"/>`}
+  const zones=tous?Array.from({length:n},(_,k)=>`<rect data-i="${i0+k}" x="${X(k)-pas/2}" y="0" width="${pas}" height="${H}" fill="transparent"/>`).join(''):'';
+  return`<svg viewBox="0 0 ${LG} ${H}" role="img" aria-label="Chance de cèpes par jour">${gradY(G,D,Y,[0,25,50,75,100],v=>v+' %')}${s}<g fill="none">${fond}${t}</g>${pts}${zones}</svg>`;
+}
+function gPluie(w,i0,n,H){
+  const G=30,D=34,cum=w.pr.map((_,i)=>sum(w.pr,i-25,i+1)),hb=H-38;
+  const mx=Math.max(10,Math.ceil(Math.max(...w.pr.slice(i0,i0+n))/10)*10),cx=Math.max(150,Math.ceil(Math.max(...cum.slice(i0,i0+n))/50)*50);
+  const Y=v=>8+hb*(1-v/mx),C=v=>8+hb*(1-v/cx),{s,X,pas}=cadreX(i0,n,G,D,H);let b='';
+  for(let k=0;k<n;k++){const v=w.pr[i0+k]||0;b+=`<rect x="${X(k)-pas*.4}" width="${pas*.8}" y="${Y(v)}" height="${8+hb-Y(v)}" fill="#8cb8db" opacity="${i0+k>AUJ?.55:1}"/>`}
+  const id=MODEL.Psat*26;
+  return`<svg viewBox="0 0 ${LG} ${H}" role="img" aria-label="Pluie par jour et cumul sur 26 jours"><rect x="${G}" width="${LG-G-D}" y="8" height="${C(id)-8}" fill="#d9e8cf"/>${gradY(G,D,Y,[0,mx/2,mx])}${[0,cx/2,cx].map(v=>`<text x="${LG-D+5}" y="${C(v)+4}" font-size="11.500" fill="#1f4e79">${v}</text>`).join('')}${b}${s}${trait(n,i0,X,C,cum,'#1f4e79',2.2)}</svg>`;
+}
+function gTemp(w,i0,n,H){
+  const v=w.tm.slice(i0,i0+n).filter(x=>x!=null),lo=Math.min(0,Math.floor(Math.min(...v)/5)*5),hi=Math.max(20,Math.ceil(Math.max(...v)/5)*5),G=30,D=8,Y=t=>8+(H-38)*(1-(t-lo)/(hi-lo)),{s,X}=cadreX(i0,n,G,D,H),g=[];
+  for(let t=lo;t<=hi;t+=hi-lo>25?10:5)g.push(t);
+  return`<svg viewBox="0 0 ${LG} ${H}" role="img" aria-label="Température moyenne par jour"><rect x="${G}" width="${LG-G-D}" y="${Y(15)}" height="${Y(10)-Y(15)}" fill="#d9e8cf"/>${gradY(G,D,Y,g)}${s}${trait(n,i0,X,Y,w.tm,'#b82b30',2.2)}</svg>`;
+}
+function gSoleil(w,i0,n,H){
+  const mx=Math.max(8,Math.ceil(Math.max(...w.sun.slice(i0,i0+n))/3600/4)*4),G=30,D=8,Y=v=>8+(H-38)*(1-v/mx),{s,X,pas}=cadreX(i0,n,G,D,H);let b='';
+  for(let k=0;k<n;k++){const v=(w.sun[i0+k]||0)/3600;b+=`<rect x="${X(k)-pas*.4}" width="${pas*.8}" y="${Y(v)}" height="${Y(0)-Y(v)}" fill="#d9a521" opacity="${i0+k>AUJ?.5:1}"/>`}
+  return`<svg viewBox="0 0 ${LG} ${H}" role="img" aria-label="Heures de soleil par jour"><rect x="${G}" width="${LG-G-D}" y="${Y(5)}" height="${Y(2)-Y(5)}" fill="#d9e8cf"/>${gradY(G,D,Y,[0,mx/2,mx])}${b}${s}</svg>`;
+}
+// graphique 13 jours : toucher un jour affiche sa valeur
+const texteJour=(z,i)=>{const c=chance(z,i),t=tier(c);return`<span class="pastille" style="background:${t[1]}"></span><b>${Math.round(c)} %</b> · ${t[0].toLowerCase()}, ${i===AUJ?"aujourd'hui":jour(i,{weekday:'long',day:'numeric'})}`};
+function brancher(el,z,H){
+  const g=el.querySelector('.graphe'),l=el.querySelector('.lecture');let cur=-1;
+  const voir=i=>{if(i===cur)return;cur=i;l.innerHTML=texteJour(z,i);g.innerHTML=gChance(z,AUJ-AVANT,AVANT+APRES,H,true,i)};
+  const lireX=e=>{const r=g.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*LG;voir(AUJ-AVANT+clamp(Math.floor((x-40)/((LG-48)/(AVANT+APRES))),0,AVANT+APRES-1))};
+  g.onpointerdown=lireX;g.onpointermove=e=>{if(e.pointerType==='mouse'||e.buttons)lireX(e)};voir(AUJ);
+}
+
+/* ---- favoris ---- */
+let favoris=lire('cepes91_favoris_v1',[]).filter(f=>parId.has(f.id));
+const favori=z=>favoris.find(f=>f.id===z.id);
+const nom=z=>favori(z)?.nom||z.nom;
+const infos=z=>`${z.e} · ${z.h<1?'moins de 1':Math.round(z.h).toLocaleString('fr-FR')} ha`;
+const boutonFav=z=>{const o=!!favori(z);return`<button class="rond fav" data-fav="${z.id}" aria-pressed="${o}" aria-label="${o?'Retirer des favoris':'Ajouter aux favoris'}"><svg><use href="#star"/></svg></button>`};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-fav]');if(!b)return;
+  const z=parId.get(b.dataset.fav),o=!favori(z);
+  favoris=o?[...favoris,{id:z.id,nom:z.nom}]:favoris.filter(f=>f.id!==z.id);ecrire('cepes91_favoris_v1',favoris);
+  document.querySelectorAll(`[data-fav="${z.id}"]`).forEach(x=>{x.setAttribute('aria-pressed',o);x.setAttribute('aria-label',o?'Retirer des favoris':'Ajouter aux favoris');x.classList.toggle('bat',o)});
+  etoiles()});
+function etoiles(){gFav.clearLayers();favoris.forEach(f=>{const z=parId.get(f.id);
+  L.marker(LL(z.x,z.y),{pane:'fav',title:f.nom,icon:L.divIcon({className:'etoile',iconSize:[18,18],iconAnchor:[9,-1],html:'<svg fill="currentColor"><use href="#star"/></svg>'})}).on('click',()=>pret&&ouvrir(z)).addTo(gFav)})}
+function pageFavoris(){
+  const el=$('favoris').firstElementChild;
+  if(!favoris.length||!pret){el.innerHTML=`<h2 class="t">Favoris</h2><div class="vide">${cepe(76)}<p>Ouvrez une zone sur la carte,<br>puis touchez l'étoile.</p></div>`;return}
+  el.innerHTML=`<h2 class="t">Favoris</h2><div class="grille">${favoris.map(f=>{const z=parId.get(f.id);return`<article class="favori" data-z="${z.id}"><div class="tete"><div><input class="nom" value="${esc(f.nom)}" aria-label="Nom du favori" maxlength="40"><div class="doux">${esc(f.nom===z.nom?'':z.nom+' · ')}${infos(z)}</div><p class="lecture"></p></div>${boutonFav(z)}</div><div class="graphe"></div><div class="rang" style="margin-top:6px"><button class="btn" data-detail>Plus de détails</button><button class="btn" data-carte>Voir sur la carte</button></div></article>`}).join('')}</div>`;
+  el.querySelectorAll('.favori').forEach(a=>{const z=parId.get(a.dataset.z);brancher(a,z,190);
+    a.querySelector('.nom').onchange=e=>{const f=favori(z);if(!f)return;f.nom=e.target.value.trim()||z.nom;e.target.value=f.nom;ecrire('cepes91_favoris_v1',favoris);etoiles()};
+    a.querySelector('[data-detail]').onclick=()=>detail(z);
+    a.querySelector('[data-carte]').onclick=()=>{location.hash='carte';setTimeout(()=>{map.setView(LL(z.x,z.y),Math.max(map.getZoom(),z0+2),{animate:false});ouvrir(z)},60)}});
+}
+
+/* ---- fiche et détail d'une zone ---- */
+function fermer(){choisi=null;$('fiche').classList.remove('on');if(contour){contour.remove();contour=null}habiller()}
+function ouvrir(z){
+  avis();const f=$('fiche'),neuf=!f.classList.contains('on');choisi=z;
+  f.innerHTML=`<div class="tete"><div><h2>${esc(nom(z))}</h2><p class="lecture"></p></div>${boutonFav(z)}<button class="rond" id="fx" aria-label="Fermer"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="graphe"></div><button class="btn" id="fd">Plus de détails</button>`;
+  brancher(f,z,200);$('fx').onclick=fermer;$('fd').onclick=()=>detail(z);
+  f.classList.toggle('neuf',neuf);f.classList.add('on');
+  if(contour)contour.remove();
+  contour=L.polygon(z.g.map(P=>P.map(r=>{const a=[];for(let i=0;i<r.length;i+=2)a.push(LL(r[i],r[i+1]));return a})),{color:'#1a1a1a',weight:2,fill:false,interactive:false}).addTo(map);
+  // garder la zone visible à côté de la fiche
+  const p=map.latLngToContainerPoint(LL(z.x,z.y)),s=map.getSize(),large=s.x>=760,h=f.offsetHeight;
+  let dx=0,dy=0;
+  if(large){if(p.x>s.x-460&&p.y>s.y-h-40)dx=p.x-(s.x-490)}else if(p.y>s.y-h-20)dy=p.y-(s.y-h)*.6;
+  map.setMaxBounds(null);
+  if(dx||dy)map.panBy([dx,dy],{duration:.25});else habiller();
+}
+let vueDetail=null;
+function detail(z){vueDetail=z;pageDetail();location.hash='detail'}
+function pageDetail(){
+  const z=vueDetail,w=PTS[z.k],i0=AUJ-30,n=30+APRES,el=$('detail').firstElementChild;
+  el.innerHTML=`<div class="tete" style="align-items:center"><button class="rond" id="dr" aria-label="Retour" style="margin-left:-12px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div><h2 style="font-size:26px">${esc(nom(z))}</h2></div>${boutonFav(z)}</div>
+  <p class="doux">${infos(z)} · potentiel ${z.s}/100${horsSaison(AUJ)?' · hors saison':''}</p>
+  <div class="grille">
+   <div><h3>Chance de cèpes <small>sur 40 jours</small></h3><div class="graphe">${gChance(z,i0,n,190,false)}</div></div>
+   <div><h3>Pluie <small>barres : mm/jour ; courbe : cumul 26 jours, mm</small></h3><div class="graphe">${gPluie(w,i0,n,190)}</div></div>
+   <div><h3>Température <small>moyenne, °C</small></h3><div class="graphe">${gTemp(w,i0,n,170)}</div></div>
+   <div><h3>Soleil <small>heures par jour</small></h3><div class="graphe">${gSoleil(w,i0,n,170)}</div></div>
+  </div>
+  <p class="doux" style="margin-top:10px">Vert : favorable. Pointillés et barres pâles : prévision.</p>
+  <p><a href="https://www.google.com/maps/search/?api=1&query=${z.lat},${z.lon}" target="_blank" rel="noopener">Ouvrir dans Google Maps</a></p>
+  <details><summary>Comment ça marche</summary>
+   <p>Chance = potentiel de la zone (arbres, sol, relief) × météo : température des 20 derniers jours (idéal 13 °C), pluie des 26 derniers jours (idéal dès 91 mm), gel récent et sol sec.</p>
+   <p>C'est un indice relatif, pas encore vérifié sur le terrain en Essonne. Saison habituelle : juin à novembre. Au-delà de 7 jours, la prévision est peu sûre. La bande verte du soleil est un simple repère.</p>
+   <p>Études : Predicting porcini (bioRxiv, 2025), Olano 2020, Salerni 2023, Andrew 2018. Météo : Open-Meteo. Cartes : IGN, BRGM.</p>
+  </details>`;
+  $('dr').onclick=()=>history.length>1?history.back():location.hash='carte';$('detail').scrollTop=0;
+}
+
+/* ---- carnet ---- */
+let carnet=lire('cepes91_carnet_v1',[]),brouillon=null;
+const garder=()=>{ecrire('cepes91_carnet_v1',carnet);notes()};
+const aujISO=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Paris'});
+const dateFr=d=>new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+function notes(){gNotes.clearLayers();carnet.forEach(e=>{const[x,y]=L93.de(e.lat,e.lon);
+  L.marker(LL(x,y),{pane:'notes',icon:L.divIcon({className:'note'+(e.found?'':' rien'),iconSize:[18,18],html:cepe()})}).bindPopup(`${dateFr(e.date)}<br>${e.found?esc(e.qty||'Trouvé'):'Rien trouvé'}${e.note?'<br>'+esc(e.note):''}`).addTo(gNotes)})}
+function pageCarnet(msg=''){
+  const el=$('carnet').firstElementChild;
+  el.innerHTML=`<h2 class="t">Carnet</h2><div class="rang"><button class="btn plein" id="cGeo">Noter ici</button><button class="btn" id="cMap">Choisir sur la carte</button></div>${msg?`<p style="color:var(--rouge)">${msg}</p>`:''}
+  ${brouillon?`<form id="cF"><label>Date<input type="date" id="cd" value="${aujISO()}" max="${aujISO()}" required></label><label>Résultat<select id="cr"><option value="1">Trouvé</option><option value="0">Rien trouvé</option></select></label><label>Quantité<input id="cq" placeholder="5 cèpes, 1,2 kg"></label><label>Remarque<textarea id="cn" rows="2"></textarea></label><div class="rang" style="margin:0"><button class="btn plein">Enregistrer</button><button class="btn" type="button" id="cA">Annuler</button></div></form>`:''}
+  <div style="margin-top:16px">${carnet.length?[...carnet].sort((a,b)=>b.date.localeCompare(a.date)).map(e=>`<div class="sortie">${cepe(0,e.found?'':'rien')}<div><b>${dateFr(e.date)}</b><br>${e.found?esc(e.qty||'Trouvé'):'Rien trouvé'}${e.note?' · '+esc(e.note):''}</div><button class="rond" data-del="${e.id}" aria-label="Supprimer"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join('')+'<button class="btn" id="cC">Copier le carnet</button>':(brouillon?'':`<div class="vide">${cepe(76)}<p>Aucune sortie notée.</p></div>`)}</div>`;
+  $('cGeo').onclick=()=>{const non=()=>pageCarnet('Position indisponible : choisissez sur la carte.');if(!navigator.geolocation)return non();
+    navigator.geolocation.getCurrentPosition(p=>{brouillon={lat:p.coords.latitude,lon:p.coords.longitude};pageCarnet()},non,{enableHighAccuracy:true,timeout:15000})};
+  $('cMap').onclick=()=>{choixCarnet=true;fermer();location.hash='carte';avis('Touchez la carte','là où vous étiez')};
+  if(brouillon){$('cF').onsubmit=ev=>{ev.preventDefault();carnet.push({id:Date.now(),...brouillon,date:$('cd').value,found:$('cr').value==='1',qty:$('cq').value.trim(),note:$('cn').value.trim()});brouillon=null;garder();pageCarnet()};$('cA').onclick=()=>{brouillon=null;pageCarnet()}}
+  el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{carnet=carnet.filter(e=>String(e.id)!==b.dataset.del);garder();pageCarnet()});
+  if($('cC'))$('cC').onclick=e=>{const b=e.currentTarget,t='date;résultat;quantité;lat;lon;remarque\n'+carnet.map(x=>[x.date,x.found?'trouvé':'rien',x.qty,x.lat.toFixed(5),x.lon.toFixed(5),x.note].join(';')).join('\n');
+    navigator.clipboard.writeText(t).then(()=>b.textContent='Copié',()=>b.textContent='Copie refusée').finally(()=>setTimeout(()=>b.textContent='Copier le carnet',1800))};
+}
+
+/* ---- navigation : le bouton retour du téléphone fonctionne ---- */
+function aller(){
+  let h=location.hash.slice(1);if(!['detail','favoris','carnet'].includes(h)||(h==='detail'&&!vueDetail))h='carte';
+  for(const p of['detail','favoris','carnet'])$(p).hidden=p!==h;
+  if(h==='favoris')pageFavoris();if(h==='carnet')pageCarnet();
+  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+h||(h==='detail'&&a.hash==='#carte')?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  if(h==='carte'&&choisi){$('fiche').querySelector('h2').textContent=nom(choisi)}
+}
+addEventListener('hashchange',aller);
+function avis(t,s){$('avis').hidden=!t;if(t)$('avis').innerHTML=t+(s?`<small>${s}</small>`:'')}
+
+/* ---- météo ---- */
+const CLE='cepes91_wx_v1',URL_WX=`https://api.open-meteo.com/v1/forecast?latitude=${GRILLE.map(p=>p[0])}&longitude=${GRILLE.map(p=>p[1])}&daily=temperature_2m_mean,temperature_2m_min,precipitation_sum,et0_fao_evapotranspiration,sunshine_duration&past_days=${PAST}&forecast_days=${FUT}&timezone=Europe%2FParis`;
+function meteoFictive(){
+  const b=new Date(aujISO()+'T12:00:00'),time=Array.from({length:PAST+FUT},(_,i)=>{const d=new Date(b);d.setDate(d.getDate()+i-PAST);return d.toLocaleDateString('sv-SE')});
+  return GRILLE.map(([la,lo])=>{const f=clamp(.2+(la-48.3)*1.5+(lo-1.9)*.4,.2,1.4);return{daily:{time,
+    temperature_2m_mean:time.map((_,i)=>13.5+2.4*Math.sin(i/6)+.8*Math.sin(i*1.7)),temperature_2m_min:time.map((_,i)=>8+2.4*Math.sin(i/6)),
+    precipitation_sum:time.map((_,i)=>{const d=i-PAST;return+((d>-13&&d<3?[14,3,0,9,6,0,12][(d+14)%7]:d>=3?[0,0,2,0][d%4]:[0,0,5,0,1,0,3][i%7])*f).toFixed(1)}),
+    et0_fao_evapotranspiration:time.map(()=>1.2),sunshine_duration:time.map((_,i)=>Math.max(0,4+3*Math.sin(i/4)+1.500*Math.sin(i*2.1))*3600)}}});
+}
+function recevoir(data,t,vieux){
+  const a=Array.isArray(data)?data:[data];DATES=a[0].daily.time;const ix=DATES.indexOf(aujISO());AUJ=ix>=0?ix:PAST;
+  PTS=a.map(o=>({tm:o.daily.temperature_2m_mean,tmin:o.daily.temperature_2m_min,pr:o.daily.precipitation_sum,et0:o.daily.et0_fao_evapotranspiration,sun:o.daily.sunshine_duration}));
+  W=PTS.map(w=>DATES.map((_,i)=>meteoIdx(w,i)));pret=true;
+  ZONES.forEach(z=>z.ch=chance(z,AUJ));ordre=ZONES.filter(z=>z.ch>=SEUIL).sort((x,y)=>y.ch-x.ch||y.h-x.h);
+  $('jour').innerHTML=jour(AUJ,{weekday:'long',day:'numeric',month:'long'})+(horsSaison(AUJ)?'<span class="tag">hors saison</span>':'')+(DEMO?'<span class="tag">démo, météo fictive</span>':vieux?`<span class="tag">météo du ${new Date(t).toLocaleDateString('fr-FR')}</span>`:'');
+  gCepes.clearLayers();marques.clear();$('voile').hidden=true;habiller();aller();
+  if(!ordre.length)avis("Pas de cèpe en vue aujourd'hui",'Touchez une zone rouge pour voir sa courbe');
+}
+async function charger(){
+  $('voile').hidden=false;$('vb').hidden=true;$('vt').textContent='Lecture de la météo…';
+  const c=lire(CLE,null);if(c&&Date.now()-c.t<3*3600e3&&c.data[0].daily.time.includes(aujISO()))return recevoir(c.data,c.t);
+  try{
+    let r=await fetch(URL_WX);if(r.status===429){$('vt').textContent='Serveur occupé, encore une minute…';await new Promise(f=>setTimeout(f,60000));r=await fetch(URL_WX)}
+    if(!r.ok)throw Error(r.status);const data=await r.json();ecrire(CLE,{t:Date.now(),data});recevoir(data,Date.now());
+  }catch(e){
+    if(c&&c.data[0].daily.time.includes(aujISO()))return recevoir(c.data,c.t,true);
+    await new Promise(f=>setTimeout(f,80));
+    if(bloque){DEMO=true;return recevoir(meteoFictive(),Date.now())}   // aperçu Claude : météo inaccessible
+    $('vt').textContent='Météo indisponible. Vérifiez la connexion.';$('vb').hidden=false;
+  }
+}
+$('retry').onclick=charger;$('demo').onclick=()=>{DEMO=true;recevoir(meteoFictive(),Date.now())};
+$('tailles').innerHTML=[25,50,80].map(c=>`<span>${cepe(taille(c))}${c} %</span>`).join('');
+cadrer();etoiles();notes();aller();charger();
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(map.getZoom()<=z0+.05)cadrer();else map.invalidateSize()},150)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pret&&DATES[AUJ]!==aujISO())charger()});
+</script>
+</body>
+</html>
